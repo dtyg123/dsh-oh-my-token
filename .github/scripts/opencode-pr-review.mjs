@@ -14,7 +14,7 @@ export function extractReview(raw) {
   return report;
 }
 
-export async function publishReview(github, context, report) {
+export async function publishReview(github, context, report, reportUrl = '') {
   const pr = context.payload.pull_request;
   const { data: current } = await github.rest.pulls.get({
     ...context.repo,
@@ -25,15 +25,16 @@ export async function publishReview(github, context, report) {
   const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
   const text = report.replaceAll('@', '@\u200b');
   const excerpt = text.length > 50000
-    ? text.slice(0, 50000) + '\n\n报告过长，完整结果请查看工作流 Summary。'
+    ? text.slice(0, 50000) + (reportUrl ? '\n\n摘要较长，请下载完整分析报告。' : '\n\n报告过长，完整结果请查看工作流 Summary。')
     : text;
   const body = [
     marker,
     '## OpenCode 自动审查',
     `审查提交：\`${pr.head.sha.slice(0, 7)}\` · [运行日志](${runUrl})`,
     excerpt,
+    reportUrl ? `[下载完整分析报告](${reportUrl})` : '',
     '---\n本结果来自 AI 静态代码审查，未执行 PR 代码或测试；请结合人工审查判断。',
-  ].join('\n\n');
+  ].filter(Boolean).join('\n\n');
   const comments = await github.paginate(github.rest.issues.listComments, {
     ...context.repo,
     issue_number: pr.number,
