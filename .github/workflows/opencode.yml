@@ -1,0 +1,50 @@
+name: OpenCode V2 trial
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: "让 OpenCode 检查什么？"
+        required: true
+        default: "用中文简要介绍这个项目，结合代码检查一个明确的潜在问题。列出文件路径；没有把握就说明。只读取文件，不修改代码，不运行测试。"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify model secret
+        shell: bash
+        env:
+          XINGCHI_API_KEY: ${{ secrets.XINGCHI_API_KEY }}
+        run: |
+          if [ -z "$XINGCHI_API_KEY" ]; then
+            echo "::error::Add the repository Actions secret XINGCHI_API_KEY before running this workflow."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install OpenCode V2
+        run: npm install --global @opencode/cli@2.4.5
+
+      - name: Run read-only review
+        shell: bash
+        env:
+          XINGCHI_API_KEY: ${{ secrets.XINGCHI_API_KEY }}
+          REVIEW_PROMPT: ${{ inputs.prompt }}
+        run: |
+          opencode --version
+          opencode run --standalone --auto --archived --agent github-review --model xingchiapi/gpt-6.1-sol "$REVIEW_PROMPT" | tee "$RUNNER_TEMP/opencode-review.txt"
+          cat "$RUNNER_TEMP/opencode-review.txt" >> "$GITHUB_STEP_SUMMARY"
